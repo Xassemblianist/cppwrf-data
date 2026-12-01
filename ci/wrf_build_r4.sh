@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # wrf_build_r4.sh r4 DEST: WRF v4.8.0's default real*4 build (FLAVOR r4), as CPPWRF's FP32 references were made (the
-# `WRF-4.8.0` single-precision reference build: `configure` option 32, serial gfortran / gcc, basic nesting 1,
+# `WRF-4.8.0` sp build of docs/team/AGENTW_WRF480.md: `configure` option 32, serial gfortran / gcc, basic nesting 1,
 # no -r8: PROMOTION empty, RWORDSIZE 4). The steps are wrf_build.sh's, run from a copy of it with `./configure -r8`
 # replaced by `./configure`; a script of its own, so that the r8 / r8d8 build keys (wrf_build.sh's hash) stay valid
 # (the r4 key hashes both scripts, .github/workflows/wrfref.yml).

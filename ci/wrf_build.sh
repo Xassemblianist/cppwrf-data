@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # wrf_build.sh FLAVOR DEST: WRF v4.8.0 (the release tarball of github.com/wrf-model/WRF) built as CPPWRF's references
-# were: `configure` option 32 (serial, gfortran / gcc) with basic nesting (1),
+# were (docs/team/AGENTW_WRF480.md of CPPWRF): `configure` option 32 (serial, gfortran / gcc) with basic nesting (1),
 # `-r8` (FLAVOR r8: PROMOTION = -fdefault-real-8) or `-r8` with -fdefault-double-8 added (FLAVOR r8d8), NetCDF of the
 # Debian 13 packages through a directory of links (bin, include, lib), WRFIO_NCD_LARGE_FILE_SUPPORT=1,
 # `./compile em_real`. In the Debian 13 container of the suite jobs. DEST gets the build tree; DEST.log the output.
