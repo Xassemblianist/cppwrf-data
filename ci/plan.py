@@ -7,8 +7,8 @@
 SRC: the CPPWRF source under test (its tests/verify/wrf_suite.py, cases and vm_data.txt decide the cases and the
 data). Writes OUTDIR/matrix.json ({"include": [...]}: one entry per job: name, kind = suite | files | idealfiles |
 diff | checks, cases, tars) and OUTDIR/expected.txt (the suite cases that must PASS). Without --cases: the full suite
-(every CPU FP64 case but the slow ones, the files tests, the ideal files test, the differential and ctest tests, the
-translator tests and the comparators' self-test). --cases: only these suite cases (exact names; with --full also the
+(the CPU FP64 and FP32 cases outside the slow set, the files and ideal files tests, the differential and CTest tests,
+the translator tests and the comparators' self-test). --cases: only these suite cases (exact names; with --full also the
 other jobs). Suite cases are packed into --suite-jobs jobs by their recorded time (times.txt; unknown cases 150 s)
 plus the download time of the tars a job needs (TARS.txt sizes at --mbps MB/s, default 60), each case going to the job that ends
 earliest with it. The tars of a job come from wrf_suite.py's DATA (suite cases) or, for the files tests and the

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # upload.sh NAME: ci3_up/NAME as an asset of the data release (retries), recorded in sums/parts.txt, then deleted.
 set -uo pipefail
-D=$HOME/cppwrf_scratch/ci3 U=$HOME/cppwrf_scratch/ci3_up NAME=$1
+D=${CPPWRF_DATA_ARCHIVE_DIR:-$HOME/cppwrf_scratch/ci3} U=${CPPWRF_DATA_PARTS_DIR:-$HOME/cppwrf_scratch/ci3_up} NAME=$1
 R=Xassemblianist/cppwrf-data TAG=${CI3_TAG:-data-v1}
 f=$U/$NAME
 sha=$(sha256sum "$f" | cut -d' ' -f1) size=$(stat -c %s "$f")

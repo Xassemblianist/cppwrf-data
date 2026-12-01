@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Stream every scanned-clean tar of tars.txt from Drive, re-packed (bin/repack.py), in 512 MiB parts to the release.
 set -uo pipefail
-D=$HOME/cppwrf_scratch/ci3 U=$HOME/cppwrf_scratch/ci3_up
+D=${CPPWRF_DATA_ARCHIVE_DIR:-$HOME/cppwrf_scratch/ci3} U=${CPPWRF_DATA_PARTS_DIR:-$HOME/cppwrf_scratch/ci3_up}
 R=Xassemblianist/cppwrf-data TAG=${CI3_TAG:-data-v1}
+export CPPWRF_DATA_ARCHIVE_DIR="$D" CPPWRF_DATA_PARTS_DIR="$U"
 cd "$D" || exit 1
 mkdir -p up "$U"; touch sums/parts.txt up/excluded.txt
 gh api "repos/$R/releases/tags/$TAG" --jq .id > up/release_id || exit 1
@@ -37,7 +38,7 @@ for t in $(cat tars.txt); do
     t0=$SECONDS; rm -f "up/$t.sha" "up/$t.size"
     rclone cat --low-level-retries 20 "cppwrf-drive:cppwrf-data/$t" | python3 -I bin/repack.py 2>> "up/repack_$t.log" |
       tee >(sha256sum | cut -d' ' -f1 > "up/$t.sha") >(wc -c > "up/$t.size") |
-      split -b 512M -d -a 3 --filter='bash "$HOME/cppwrf_scratch/ci3/bin/part.sh" "$FILE"' - "$t.part"
+      split -b 512M -d -a 3 --filter='bash "$CPPWRF_DATA_ARCHIVE_DIR/bin/part.sh" "$FILE"' - "$t.part"
     st=("${PIPESTATUS[@]}")
     flock -x up/upload.lock true
     for i in $(seq 60); do [ -s "up/$t.sha" ] && [ -s "up/$t.size" ] && break; sleep 1; done

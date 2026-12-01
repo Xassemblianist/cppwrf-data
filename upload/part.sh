@@ -3,7 +3,7 @@
 # sha256 must equal the recorded one), else writes it to ci3_up/, waits for the previous upload and uploads it in the
 # background (bin/upload.sh holds up/upload.lock while it runs: at most two parts on disk).
 set -uo pipefail
-D=$HOME/cppwrf_scratch/ci3 U=$HOME/cppwrf_scratch/ci3_up NAME=$1
+D=${CPPWRF_DATA_ARCHIVE_DIR:-$HOME/cppwrf_scratch/ci3} U=${CPPWRF_DATA_PARTS_DIR:-$HOME/cppwrf_scratch/ci3_up} NAME=$1
 rec=$(awk -v n="$NAME" '$1 == n {print $2, $3}' "$D/sums/parts.txt" 2>/dev/null | tail -1)
 have=$(awk -v n="$NAME" '$1 == n {print $2}' "$D/up/assets.txt" 2>/dev/null | tail -1)
 if [ -n "$rec" ] && [ -n "$have" ] && [ "${rec#* }" = "$have" ]; then

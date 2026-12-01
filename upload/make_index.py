@@ -6,8 +6,8 @@ import gzip
 import os
 import sys
 
-D = os.path.expanduser("~/cppwrf_scratch/ci3")
-F13 = os.path.expanduser("~/cppwrf_scratch/f13/tarlist")
+D = os.path.expanduser(os.environ.get("CPPWRF_DATA_ARCHIVE_DIR", "~/cppwrf_scratch/ci3"))
+F13 = os.path.expanduser(os.environ.get("CPPWRF_DATA_TARLIST_DIR", "~/cppwrf_scratch/f13/tarlist"))
 TY = {"-": "0", "l": "2", "h": "1", "d": "5"}
 up = [l.split()[0] for l in open(os.path.join(D, "sums/tars.txt")) if l.strip()]
 out = gzip.open(sys.argv[1], "wt")

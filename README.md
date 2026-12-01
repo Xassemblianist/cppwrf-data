@@ -1,8 +1,9 @@
 # cppwrf-data
 
 Reference data for the WRF comparison suite of [CPPWRF](https://github.com/Xassemblianist/CPPWRF): WRF v4.8.0
-runs (inputs from public GFS 0.25 degree data through WPS and real.exe) and their outputs, published as release
-assets, and the continuous integration that uses them on free GitHub-hosted runners.
+real*8 and real*4 runs and their outputs, published as release assets. Real-data inputs come from public
+NOAA GFS 0.25 degree analyses through WPS and real.exe. The references use GNU Fortran 14.2 and Debian 13
+glibc 2.41. The repository also contains the continuous integration that uses them on free GitHub-hosted runners.
 
 ## Data
 
@@ -31,27 +32,35 @@ entries did not change, so a new data-v1 tar costs only its own packs), the plan
 `repack.yml`, `ci/repack/assemble.py` (SHA256SUMS, TARS.txt, INDEX.tsv.gz, LAYOUT) and `scan.yml` on the release with
 `ci/repack/check.py` (every entry byte for byte as data-v1 gives it).
 
+The original data-v1 upload helpers in `upload/` accept `CPPWRF_DATA_ARCHIVE_DIR` for their working directory
+(with staged helpers under `bin/`), `CPPWRF_DATA_PARTS_DIR` for upload parts, and `CPPWRF_DATA_TARLIST_DIR`
+for the older member lists used by `make_index.py`. Use absolute paths for the upload directories.
+
 ## Continuous integration
 
-- `.github/workflows/suite.yml`: the CPU FP64 suite of one CPPWRF commit. `prep` takes the source (the public
+- `.github/workflows/suite.yml`: the CPU FP64 and FP32 suites of one CPPWRF commit. `prep` takes the source (the public
   repository, or a git bundle of an unpushed commit from this repository's `jobs` release) and plans the jobs
-  (`ci/plan.py`); `build` compiles the CPU FP64 binary once; the `work` matrix runs the suite cases (packed by their
+  (`ci/plan.py`); `build` compiles the CPU FP64 and FP32 binaries once; the `work` matrix runs the suite cases (packed by their
   recorded times, `ci/times.txt`, each job downloading only its tars: `ci/fetch_data.sh`), the output files tests,
   the ideal files test, the differential and ctest tests, the translator tests and the comparators' self-test
   (`ci/job.sh`); `gate` merges the logs (`ci/gate.py`) and fails unless every job passed and every expected case
   PASSed. Every job runs in a Debian 13 container (gcc 14, gfortran 14, glibc 2.41, NetCDF 4.9) as the machines
   that made the references.
 - `.github/workflows/wrfref.yml`: WRF v4.8.0 built as the references were (`ci/wrf_build.sh`: `configure` option
-  32, serial gfortran / gcc, basic nesting, `-r8`, and `-r8` with `-fdefault-double-8`; each build is kept as an
+  32, serial gfortran / gcc, basic nesting, in three flavors: default `real*4` (`r4`, via `ci/wrf_build_r4.sh`),
+  `-r8` (`r8`), and `-r8 -fdefault-double-8` (`r8d8`); each build is kept as an
   asset of the `wrf-build` release), WRF reference runs of variant namelists on given data (CPPWRF's
   `tools/gcp/wrf_ref_run.py`; the run directories come back as assets of the `wrfref` release) and re-runs of
   existing references compared byte for byte (`ci/wrf_rerun.sh`; a different file variable by variable,
-  `ci/nc_same.py`). wrf.exe runs with CPPWRF's Intel vector log / log10 (`tests/phys/libmvec_intel.cpp`) preloaded:
-  the references are Intel-made, and glibc's vector log differs on AMD CPUs.
+  `ci/nc_same.py`). `wrf.exe` preloads CPPWRF's Intel vector-math wrappers (`tests/phys/libmvec_intel.cpp`):
+  `log`, `log10`, `powf`, `acos`, `asin`, `tan`, `acosf`, `asinf` and `tanf`. This reproduces the Intel-made
+  references on CPUs where glibc selects different implementations.
 
 Start a suite run with CPPWRF's `tools/ci/ci_submit.sh` (see its header and CPPWRF's docs/USER_GUIDE.md); pushes to
 CPPWRF's main run the full suite through CPPWRF's `.github/workflows/wrf_suite.yml`, which calls `suite.yml`.
 `probe/` holds the 2026-11-02 check of the runners (CPU, free disk, glibc's vector math functions).
 
-The scripts are GPL-3.0-or-later as CPPWRF. WRF is developed by UCAR/NCAR and is in the public domain per its
-LICENSE.txt; RRTM / RRTMG data files are AER's, distributed with WRF under AER's notice.
+## License
+
+Original scripts and CI recipes are GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for the
+WRF public-domain notice and the separate terms for upstream material, including AER RRTM/RRTMG and UCAR Noah-MP.

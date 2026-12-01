@@ -1,4 +1,4 @@
-# The CPPWRF CPU FP64 suite on GitHub-hosted runners: what tools/colab/colab_suite.sh ran on a Colab runtime
+# The CPPWRF CPU FP64 and FP32 suite on GitHub-hosted runners
 # (wrf_suite.py's CPU cases, the output files tests, the ideal files test, the differential and ctest tests, the
 # translator tests and the comparators' self-test), in the Debian 13 container of the reference machines.
 # Started by CPPWRF's tools/ci/ci_submit.sh (workflow_dispatch: a commit of the public repository or a git bundle of
@@ -124,7 +124,7 @@ jobs:
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      max-parallel: 20  # owner 2026-11-28: flexible sharing, each project at most ~30 runners when the other leaves room
+      max-parallel: 20
       matrix: ${{ fromJSON(needs.prep.outputs.matrix) }}
     name: ${{ matrix.name }}
     steps:
