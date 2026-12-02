@@ -90,7 +90,7 @@ jobs:
           docker pull -q debian:13 > /dev/null
           echo "image=$(docker inspect --format '{{index .RepoDigests 0}}' debian:13)" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
-        with: {name: prep, path: "src.tar.gz\nplan/", retention-days: 7}
+        with: {name: prep, path: "src.tar.gz\nplan/", retention-days: 1}
 
   build:
     needs: prep
@@ -113,10 +113,10 @@ jobs:
         if: always()
       - uses: actions/upload-artifact@v4
         # out/versions.txt keeps the artifact's root at the workspace (build/cppwrf, build_sp/cppwrf) when build_sp is absent
-        with: {name: build, path: "build/cppwrf\nbuild/src/init_real/cppwrf_real\nbuild_sp/cppwrf\nout/versions.txt", retention-days: 7, if-no-files-found: error}
+        with: {name: build, path: "build/cppwrf\nbuild/src/init_real/cppwrf_real\nbuild_sp/cppwrf\nout/versions.txt", retention-days: 1, if-no-files-found: error}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: logs-build, path: "out/*.log\nout/*.out\nout/*.txt", retention-days: 30}
+        with: {name: logs-build, path: "out/*.log\nout/*.out\nout/*.txt", retention-days: 7}
 
   work:
     needs: [prep, build]
@@ -166,7 +166,7 @@ jobs:
           key: ccache-diff-${{ needs.prep.outputs.commit }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "logs-${{ matrix.name }}", path: "out/*.log\nout/*.out\nout/*.txt", retention-days: 30}
+        with: {name: "logs-${{ matrix.name }}", path: "out/*.log\nout/*.out\nout/*.txt", retention-days: 7}
 
   gate:
     needs: [prep, build, work]
@@ -197,4 +197,4 @@ jobs:
           exit $st
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: results, path: results/, retention-days: 30}
+        with: {name: results, path: results/, retention-days: 7}
