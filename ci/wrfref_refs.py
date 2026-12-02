@@ -6,13 +6,14 @@ import re
 import sys
 from pathlib import Path
 
-FLAVORS = ("r8", "r8d8", "r4", "r8dm", "r4dm", "r8nmp", "r8dmmove", "r4dmmove", "r8dmvortex", "r4dmvortex")
+FLAVORS = ("r8", "r8d8", "r4", "r8dm", "r4dm", "r8nmp", "r8dmmove", "r4dmmove", "r8d8dmmove", "r8dmvortex", "r4dmvortex")
 ALIASES = {f"wrf_{fl}.exe": fl for fl in FLAVORS}
 ALIASES.update({"wrf_r8_basic.exe": "r8dm", "wrf_r4_basic.exe": "r4dm", "wrf_r8_move.exe": "r8dmmove", "wrf_r4_move.exe": "r4dmmove",
+                "wrf_r8d8_move.exe": "r8d8dmmove",
                 "wrf_r8_vortex.exe": "r8dmvortex", "wrf_r4_vortex.exe": "r4dmvortex"})
-MOVING = {"r8dmmove", "r4dmmove", "r8dmvortex", "r4dmvortex"}
+MOVING = {"r8dmmove", "r4dmmove", "r8d8dmmove", "r8dmvortex", "r4dmvortex"}
 # the -r8 build of each moving kind, which the N3 reproduction check runs against the serial build
-REPRO = {"r8dmmove": "r8dmmove", "r4dmmove": "r8dmmove", "r8dmvortex": "r8dmvortex", "r4dmvortex": "r8dmvortex"}
+REPRO = {"r8dmmove": "r8dmmove", "r4dmmove": "r8dmmove", "r8d8dmmove": "r8dmmove", "r8dmvortex": "r8dmvortex", "r4dmvortex": "r8dmvortex"}
 
 
 def rows(text):

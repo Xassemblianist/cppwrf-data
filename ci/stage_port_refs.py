@@ -17,6 +17,7 @@ PORT_TARS = {
     "b13": ("port_b13_data.tar",),
     "b11": ("movenest_data.tar",),
     "b11v": ("vortexnest_data.tar",),
+    "mnp": ("movephys_data.tar",),
 }
 PART_BYTES = 512 * 1024 * 1024
 
