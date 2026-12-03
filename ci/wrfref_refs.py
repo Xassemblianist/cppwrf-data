@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-FLAVORS = ("r8", "r8d8", "r4", "r8dm", "r4dm", "r8nmp", "r8dmmove", "r4dmmove", "r8d8dmmove", "r8dmvortex", "r4dmvortex")
+FLAVORS = ("r8", "r8d8", "r4", "r8dm", "r4dm", "r8nmp", "r8shfix", "r4shfix", "r8dmmove", "r4dmmove", "r8d8dmmove", "r8dmvortex", "r4dmvortex")
 ALIASES = {f"wrf_{fl}.exe": fl for fl in FLAVORS}
 ALIASES.update({"wrf_r8_basic.exe": "r8dm", "wrf_r4_basic.exe": "r4dm", "wrf_r8_move.exe": "r8dmmove", "wrf_r4_move.exe": "r4dmmove",
                 "wrf_r8d8_move.exe": "r8d8dmmove",

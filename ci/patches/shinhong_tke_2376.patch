@@ -1,0 +1,25 @@
+# wrf-model/WRF pull request 2376 (merged into release-v4.8.1, commit a7e0d9e730): module_bl_shinhong.F fills the
+# Shin-Hong PBL's input TKE and mixing length from the state (TKE_PBL / EL_PBL) instead of passing its uninitialised
+# local arrays tke_hv / el_hv (WRF 4.8.0's TKE_PBL / EL_PBL then depend on the tiling and the heap's contents).
+diff --git a/phys/module_bl_shinhong.F b/phys/module_bl_shinhong.F
+index e5fef311c8..b13f1819b7 100644
+--- a/phys/module_bl_shinhong.F
++++ b/phys/module_bl_shinhong.F
+@@ -170,7 +170,7 @@ subroutine shinhong(u3d,v3d,t3d,qv3d,qc3d,qi3d,p3d,p3di,pi3d,               &
+              intent(out  )   ::                                        exch_h, &
+                                                                        exch_m
+    real(kind=kind_phys),     dimension( ims:ime, kms:kme, jms:jme )          , &
+-             intent(out  )   ::                                           tke, &
++             intent(inout)   ::                                           tke, &
+                                                                            el
+    real(kind=kind_phys),     dimension( ims:ime, jms:jme )                   , &
+              intent(out  )   ::                                         wstar
+@@ -358,6 +358,8 @@ subroutine shinhong(u3d,v3d,t3d,qv3d,qc3d,qi3d,p3d,p3di,pi3d,               &
+             pi3d_hv(i,k) = pi3d(i,k,j)
+             dz8w_hv(i,k) = dz8w(i,k,j)
+             rthraten_hv(i,k) = rthraten(i,k,j)
++            tke_hv(i,k) = tke(i,k,j)
++            el_hv(i,k) = el(i,k,j)
+          end do
+       end do
+ 
