@@ -16,7 +16,7 @@ on:
       slow: {description: "also the slow cases (1)", default: "0"}
       suite_jobs: {description: "number of suite jobs", default: "32"}
       data_tag: {description: "release of Xassemblianist/cppwrf-data with the tars", default: "data-v1"}
-      diff_jobs: {description: "number of differential test jobs (empty: the data release's LAYOUT, else 3)", default: ""}
+      diff_jobs: {description: "number of differential test jobs (empty: the data release's LAYOUT, else 4)", default: ""}
       tag: {description: "a name for the run (ci_submit.sh finds the run by it)", default: ""}
   workflow_call:
     inputs:
@@ -76,8 +76,8 @@ jobs:
             # its other lines are plan.py options ("mbps 150" -> --mbps 150, "diff-jobs 3" -> --diff-jobs 3)
             args+=(--layout packs $(sed -n 's/^\([^ ]*\) \([0-9.]*\)$/--\1 \2/p' LAYOUT))
           fi
-          # the differential tests in 3 jobs unless asked otherwise (one job runs close to two hours on a runner)
-          if [ -n "$DJ" ]; then args+=(--diff-jobs "$DJ"); elif ! grep -q '^diff-jobs ' LAYOUT 2> /dev/null; then args+=(--diff-jobs 3); fi
+          # the differential tests in 4 jobs unless asked otherwise (one job runs close to two hours on a runner)
+          if [ -n "$DJ" ]; then args+=(--diff-jobs "$DJ"); elif ! grep -q '^diff-jobs ' LAYOUT 2> /dev/null; then args+=(--diff-jobs 4); fi
           [ -n "$CASES" ] && args+=(--cases "$CASES")
           [ "$FULL" = 1 ] && args+=(--full)
           [ -n "$DATA" ] && args+=(--data "$DATA")

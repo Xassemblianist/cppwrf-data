@@ -1,5 +1,5 @@
 # seconds of each differential test (ctest -L diff) in a full suite run on a runner (CPPWRF a0b976b5, run 47080540460, AMD EPYC 9V45, 2026-12-03): diff_split.py
-# @ctest: the other ctest tests together (451 s there, before tile_nest_stress ran alone after them)
+# @ctest: the other ctest tests together (451 s there; 909 s in run 47280755914 with tile_nest_stress failing fast, run alone it adds ~10 min)
 diff_phys_suite 1497.26
 test_phys_mp_thompson_negzero 792.39
 test_phys_mp_thompson 783.06
@@ -53,4 +53,4 @@ test_phys_radar 1.73
 test_phys_noah_negzero 1.55
 test_phys_noah 1.51
 test_phys_noah_negzero_mix 1.47
-@ctest 900
+@ctest 1500
