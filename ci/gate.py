@@ -28,6 +28,7 @@ def read(p):
 
 lines, setup, files, jobrows, times = [], [], [], [], []
 other = {k: [] for k in ("idealfiles", "diff", "ctest", "unit", "selftest")}
+diff_expected = set()  # the tests the diff parts must run between them (ci/job.sh diff K/N: diff_expected.txt)
 for j in jobs:
     d = os.path.join(logs, f"logs-{j['name']}")
     s = read(os.path.join(d, "setup.out")).strip()
@@ -63,6 +64,7 @@ for j in jobs:
     elif j["kind"] == "diff":
         other["diff"].append(read(os.path.join(d, "diff.log")))
         other["ctest"].append(read(os.path.join(d, "ctest.log")))
+        diff_expected |= set(read(os.path.join(d, "diff_expected.txt")).split())
     elif j["kind"] == "checks":
         other["unit"].append(read(os.path.join(d, "unit.log")))
         other["selftest"].append(read(os.path.join(d, "selftest.log")))
@@ -92,7 +94,13 @@ def merge_ctest(logs):
 
 
 if len(other["diff"]) > 1:  # the differential tests in several jobs (plan.py --diff-jobs)
+    ran = set(re.findall(r"Test +#\d+: (\S+) [ .]*Passed", "".join(other["diff"] + other["ctest"])))
     other["diff"], other["ctest"] = [merge_ctest(other["diff"])], [merge_ctest(other["ctest"])]
+    # every test of the diff build passed in some part (a part's list is the same in each; no list: no part ran)
+    miss = sorted(diff_expected - ran) if diff_expected else ["(no part listed its tests: diff_expected.txt)"]
+    if miss:  # the merged log's last line "exit N" becomes "exit 1" (suite_status.sh reads any line "exit 0")
+        other["ctest"][0] = re.sub(r"exit \d+\n$", "", other["ctest"][0]) + \
+            "".join(f"SKIPPED {t} (passed in no diff part)\n" for t in miss) + "exit 1\n"
 
 seen = {}
 for x in lines:

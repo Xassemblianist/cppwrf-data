@@ -16,7 +16,7 @@ on:
       slow: {description: "also the slow cases (1)", default: "0"}
       suite_jobs: {description: "number of suite jobs", default: "32"}
       data_tag: {description: "release of Xassemblianist/cppwrf-data with the tars", default: "data-v1"}
-      diff_jobs: {description: "number of differential test jobs (empty: the data release's LAYOUT, else 1)", default: ""}
+      diff_jobs: {description: "number of differential test jobs (empty: the data release's LAYOUT, else 3)", default: ""}
       tag: {description: "a name for the run (ci_submit.sh finds the run by it)", default: ""}
   workflow_call:
     inputs:
@@ -76,7 +76,8 @@ jobs:
             # its other lines are plan.py options ("mbps 150" -> --mbps 150, "diff-jobs 3" -> --diff-jobs 3)
             args+=(--layout packs $(sed -n 's/^\([^ ]*\) \([0-9.]*\)$/--\1 \2/p' LAYOUT))
           fi
-          [ -n "$DJ" ] && args+=(--diff-jobs "$DJ")
+          # the differential tests in 3 jobs unless asked otherwise (one job runs close to two hours on a runner)
+          if [ -n "$DJ" ]; then args+=(--diff-jobs "$DJ"); elif ! grep -q '^diff-jobs ' LAYOUT 2> /dev/null; then args+=(--diff-jobs 3); fi
           [ -n "$CASES" ] && args+=(--cases "$CASES")
           [ "$FULL" = 1 ] && args+=(--full)
           [ -n "$DATA" ] && args+=(--data "$DATA")
@@ -148,9 +149,14 @@ jobs:
           key: ccache-diff-${{ needs.prep.outputs.commit }}
           restore-keys: ccache-diff-
       - name: ${{ matrix.kind }} (Debian 13 container)
-        env: {CASES: "${{ matrix.cases }}", TARS: "${{ matrix.tars }}", KIND: "${{ matrix.kind }}", DATA_TAG: "${{ inputs.data_tag }}"}
+        # a diff job's container gets 13 GiB of the runner's 16 (and 1 GiB of swap): a test over that is killed in the
+        # container and fails with its logs, where a runner out of memory was shut down and left none; the step stops
+        # in time for the logs to be uploaded
+        timeout-minutes: ${{ matrix.kind == 'diff' && 150 || 330 }}
+        env: {CASES: "${{ matrix.cases }}", TARS: "${{ matrix.tars }}", KIND: "${{ matrix.kind }}", DATA_TAG: "${{ inputs.data_tag }}",
+              MEM: "${{ matrix.kind == 'diff' && '--memory=13g --memory-swap=14g' || '' }}"}
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/w" -e DATA_REPO -e DATA_TAG "${{ needs.prep.outputs.image }}" \
+          docker run --rm $MEM -v "$GITHUB_WORKSPACE:/w" -e DATA_REPO -e DATA_TAG "${{ needs.prep.outputs.image }}" \
             bash /w/ci/ci/job.sh "$KIND" "${CASES:--}" "$TARS"
       - name: logs
         if: always()
@@ -158,6 +164,7 @@ jobs:
           sudo chown -R "$(id -u)" out .ccache 2>/dev/null || true
           cat out/setup.out 2>/dev/null; cat out/versions.txt out/data.txt 2>/dev/null
           grep -hE "^(SUITE|PASS|FAIL|SKIP|exit)" out/*.log 2>/dev/null | tail -60 || true
+          [ ! -f out/mem_peaks.txt ] || { echo "memory (MiB, seconds, command):"; head -12 out/mem_peaks.txt; tail -2 out/mem.log; }
           df -h /
       - uses: actions/cache/save@v4
         if: always() && matrix.kind == 'diff'

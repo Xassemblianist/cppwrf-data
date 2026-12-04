@@ -68,7 +68,11 @@ case $KIND in
     OMP_NUM_THREADS=$T python3 tests/verify/ideal_files_test.py $W/build > $O/idealfiles.log 2>&1
     echo "exit $?" >> $O/idealfiles.log ;;
   diff)  # the differential tests and the other ctest tests (their own build with -DCPPWRF_DIFF_TESTS=ON)
-    packages; data; env_runs  # CPPWRF_WRF_REF: ctests such as restart_alarm read WRF's ideal sounding
+    packages
+    # the container's memory as the job goes (mem.log, mem_peaks.txt: the largest processes; a job stopped for memory
+    # keeps them); the workflow caps the diff container's memory, so a test over the cap fails alone, with logs
+    python3 -I /w/ci/ci/memwatch.py $O/mem.log $O/mem_peaks.txt 15 &
+    data; env_runs  # CPPWRF_WRF_REF: ctests such as restart_alarm read WRF's ideal sounding
     case ,$TARS, in *,diff_data.tar,*) ;; *)  # WRF's build trees from the wrf-build release (ci/wrf_build.sh)
       key=$(sha256sum /w/ci/ci/wrf_build.sh | cut -c1-12); mkdir -p /w/wrfb $W/data/wrf_build
       for fl in r8 r8d8; do
@@ -96,9 +100,13 @@ case $KIND in
       DIFF_TESTS=$(python3 -c 'import re, sys; print("^(" + "|".join(re.escape(x) for x in sys.stdin.read().split()) + ")$")' <<< "$sel")
       [ -n "$sel" ] || echo "DIFF_PART_FAILED $CASES: no tests (diff_part.log)" >> $O/setup.out
       export DIFF_TESTS CTEST_NO_TESTS_ACTION=ignore; echo "DIFF_TESTS=$DIFF_TESTS" >> $O/diff_part.log
+      # every test the parts must run between them (the gate checks that each one passed in some part): the
+      # differential tests and run_diff_tests.sh's other ctest tests
+      { names -L diff; names -LE diff | grep -vxE 'wrf_files_vs_wrf|wrf2cppwrf_translator'; } | sort -u > $O/diff_expected.txt
     fi
     OMP_NUM_THREADS=4 bash tools/gcp/run_diff_tests.sh $W/src $W/build_diff $W/data $O > $O/diff_setup.out 2>&1
-    cat $O/diff_setup.out >> $O/setup.out ;;
+    cat $O/diff_setup.out >> $O/setup.out
+    touch $O/memwatch.stop; wait ;;
   checks)  # the translator's unit tests and the comparators' self-test
     packages; data; env_runs; cd $W/src
     CPPWRF_BIN=$W/build/cppwrf OMP_NUM_THREADS=1 python3 tests/tools/test_wrf2cppwrf.py -v > $O/unit.log 2>&1; echo "exit $?" >> $O/unit.log
