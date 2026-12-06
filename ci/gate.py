@@ -6,8 +6,8 @@ line for every expected case or files test that no job reported (a lost job is n
 
 LOGS: one directory per job (the jobs' log artifacts, logs-<job>), PLAN: the plan directory (matrix.json,
 expected.txt, mode.txt), OUT: gets suite.log (every job's case lines, the missing cases as FAIL, the SUITE line and
-"exit N"), files.log, idealfiles.log, diff.log, ctest.log, unit.log, selftest.log, setup.out, jobs.txt (job, CPU,
-wall time, data time) and times.txt (case seconds). tools/gcp/suite_status.sh OUT then gives the summary.
+"exit N"), files.log, idealfiles.log, diff.log, ctest.log, ctest_sp.log (a CPU FP32 build's ctest tests), unit.log,
+selftest.log, setup.out, jobs.txt (job, CPU, wall time, data time) and times.txt (case seconds). tools/gcp/suite_status.sh OUT then gives the summary.
 """
 import glob
 import json
@@ -27,7 +27,7 @@ def read(p):
 
 
 lines, setup, files, jobrows, times = [], [], [], [], []
-other = {k: [] for k in ("idealfiles", "diff", "ctest", "unit", "selftest")}
+other = {k: [] for k in ("idealfiles", "diff", "ctest", "ctest_sp", "unit", "selftest")}
 diff_expected = set()  # the tests the diff parts must run between them (ci/job.sh diff K/N: diff_expected.txt)
 for j in jobs:
     d = os.path.join(logs, f"logs-{j['name']}")
@@ -61,6 +61,8 @@ for j in jobs:
             files.append(t)
     elif j["kind"] == "idealfiles":
         other["idealfiles"].append(read(os.path.join(d, "idealfiles.log")))
+    elif j["kind"] == "diff" and j["cases"] == "sp":  # the CPU FP32 build's ctest tests (plan.py's ctest-sp)
+        other["ctest_sp"].append(read(os.path.join(d, "ctest_sp.log")))
     elif j["kind"] == "diff":
         other["diff"].append(read(os.path.join(d, "diff.log")))
         other["ctest"].append(read(os.path.join(d, "ctest.log")))

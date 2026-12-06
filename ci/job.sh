@@ -4,11 +4,11 @@
 # /w/src (the CPPWRF source), /w/build (its CPU FP64 build), /w/build_sp (its CPU FP32 build, -DCPPWRF_DOUBLE=OFF,
 # for the cpu_sp cases against WRF real*4), /w/data (the unpacked tars), /w/out (the logs).
 #
-#   job.sh setup | build | suite CASES TARS | files CASES TARS | idealfiles - TARS | diff -|K/N TARS | checks - TARS
+#   job.sh setup | build | suite CASES TARS | files CASES TARS | idealfiles - TARS | diff -|K/N|sp TARS | checks - TARS
 #
 # Logs as tools/gcp/suite_body.sh writes them: setup.out (a failed setup), cmake.log, suite.log, files_<case>.log,
-# idealfiles.log, diff.log, ctest.log, unit.log, selftest.log; versions.txt (packages, CPU), data.txt (the tars),
-# each ending with "exit N" where suite_body.sh's do.
+# idealfiles.log, diff.log, ctest.log, ctest_sp.log (diff sp: the ctest tests of a CPU FP32 build), unit.log,
+# selftest.log; versions.txt (packages, CPU), data.txt (the tars), each ending with "exit N" where suite_body.sh's do.
 set -uo pipefail
 KIND=$1 CASES=${2:-} TARS=${3:-}
 [ "$CASES" = - ] && CASES=
@@ -73,6 +73,13 @@ case $KIND in
     # keeps them); the workflow caps the diff container's memory, so a test over the cap fails alone, with logs
     python3 -I /w/ci/ci/memwatch.py $O/mem.log $O/mem_peaks.txt 15 &
     data; env_runs  # CPPWRF_WRF_REF: ctests such as restart_alarm read WRF's ideal sounding
+    if [ "$CASES" = sp ]; then  # the ctest tests of a CPU FP32 build (plan.py's ctest-sp; no WRF build trees)
+      cd $W/src
+      export CCACHE_DIR=/w/.ccache CCACHE_MAXSIZE=2G CMAKE_CXX_COMPILER_LAUNCHER=ccache CPPWRF_CTEST_FP32=1
+      OMP_NUM_THREADS=4 bash tools/gcp/run_diff_tests.sh $W/src $W/build_ctest_sp $W/data $O > $O/diff_setup.out 2>&1
+      cat $O/diff_setup.out >> $O/setup.out
+      touch $O/memwatch.stop; wait
+    else
     case ,$TARS, in *,diff_data.tar,*) ;; *)  # WRF's build trees from the wrf-build release (ci/wrf_build.sh)
       key=$(sha256sum /w/ci/ci/wrf_build.sh | cut -c1-12); mkdir -p /w/wrfb $W/data/wrf_build
       for fl in r8 r8d8; do
@@ -106,7 +113,8 @@ case $KIND in
     fi
     OMP_NUM_THREADS=4 bash tools/gcp/run_diff_tests.sh $W/src $W/build_diff $W/data $O > $O/diff_setup.out 2>&1
     cat $O/diff_setup.out >> $O/setup.out
-    touch $O/memwatch.stop; wait ;;
+    touch $O/memwatch.stop; wait
+    fi ;;
   checks)  # the translator's unit tests and the comparators' self-test
     packages; data; env_runs; cd $W/src
     CPPWRF_BIN=$W/build/cppwrf OMP_NUM_THREADS=1 python3 tests/tools/test_wrf2cppwrf.py -v > $O/unit.log 2>&1; echo "exit $?" >> $O/unit.log
@@ -117,9 +125,10 @@ echo "$KIND $SECONDS" > $O/wall.txt
 # the job's status: nothing in setup.out, every log ends well
 bad=0
 grep -q . $O/setup.out && bad=1
-for f in $O/suite.log $O/idealfiles.log $O/diff.log $O/ctest.log $O/unit.log $O/selftest.log; do
+for f in $O/suite.log $O/idealfiles.log $O/diff.log $O/ctest.log $O/ctest_sp.log $O/unit.log $O/selftest.log; do
   [ -f "$f" ] && ! grep -qx "exit 0" "$f" && bad=1
 done
 for f in $O/files_*.log; do [ -f "$f" ] && grep -qE "^exit [1-9]" "$f" && bad=1; done
-case $KIND in diff) [ -f $O/diff.log ] && [ -f $O/ctest.log ] || bad=1 ;; esac
+case $KIND in diff)
+  if [ -f $O/ctest_sp.log ]; then :; else [ -f $O/diff.log ] && [ -f $O/ctest.log ] || bad=1; fi ;; esac
 exit $bad

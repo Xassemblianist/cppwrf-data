@@ -14,7 +14,8 @@ plus the download time of the tars a job needs (TARS.txt sizes at --mbps MB/s, d
 earliest with it. The tars of a job come from wrf_suite.py's DATA (suite cases) or, for the files tests and the
 translator tests, from the run directories they read and the data index (INDEX.tsv: tar, type, name, link target),
 following links; without the index every tar of vm_data.txt. --diff-jobs N (default 1): the differential tests in N
-jobs (diff-1 ... diff-N, balanced by ci/diff_times.txt). --layout packs: the data release is in the packs layout
+jobs (diff-1 ... diff-N, balanced by ci/diff_times.txt), and the ctest tests of a CPU FP32 build in one more diff job
+(ctest-sp, cases "sp") when the source's tools/gcp/run_diff_tests.sh has CPPWRF_CTEST_FP32. --layout packs: the data release is in the packs layout
 (data-v2: INDEX.tsv names each file's pack; ci/needs.py gives the files of each check) and the tars are packs.
 """
 import argparse
@@ -230,6 +231,12 @@ if full:
     else:  # --diff-jobs N: the differential tests in N parts (ci/job.sh diff K/N, ci/diff_split.py)
         for k in range(1, a.diff_jobs + 1):
             jobs.append({"name": f"diff-{k}", "kind": "diff", "cases": f"{k}/{a.diff_jobs}", "tars": dtars})
+    # the ctest tests of a CPU FP32 build (ci/job.sh diff sp: CPPWRF's run_diff_tests.sh with CPPWRF_CTEST_FP32=1,
+    # where its source has that mode): the FP32 builds' option rule refuses runs the FP64 build makes. A diff-kind job,
+    # so KINDS / SHARDS and the workflows' diff settings apply as to the diff parts; the same data, no WRF build trees
+    rdt = os.path.join(a.src, "tools", "gcp", "run_diff_tests.sh")
+    if os.path.exists(rdt) and "CPPWRF_CTEST_FP32" in open(rdt).read():
+        jobs.append({"name": "ctest-sp", "kind": "diff", "cases": "sp", "tars": dtars})
 # always (suite_body.sh runs them with every suite): the translator tests read the namelists of these run directories; the comparators' self-test needs no data
 tt = open(os.path.join(a.src, "tests", "tools", "test_wrf2cppwrf.py")).read()
 dirs = {f"wrf_runs/{m}" for m in re.findall(r'wrf_runs_path\(\s*"([^"/]+)/', tt)}
