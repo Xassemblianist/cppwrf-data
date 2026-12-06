@@ -75,6 +75,22 @@ jobs:
           if curl -fsSL --retry 5 -o LAYOUT "$base/LAYOUT" 2> /dev/null && grep -q '^packs' LAYOUT; then
             # its other lines are plan.py options ("mbps 150" -> --mbps 150, "diff-jobs 3" -> --diff-jobs 3)
             args+=(--layout packs $(sed -n 's/^\([^ ]*\) \([0-9.]*\)$/--\1 \2/p' LAYOUT))
+          else
+            # the tar releases after it (ci/fetch_data.sh DATA_EXTRA_TAGS): their tars' sizes and members, a tar of
+            # an earlier release winning; a release that does not exist yet is left out
+            ex=${DATA_EXTRA_TAGS-data-v3}
+            for x in ${ex//,/ }; do
+              xb=https://github.com/$DATA_REPO/releases/download/$x
+              curl -fsSL --retry 3 -o TARS.extra "$xb/TARS.txt" 2> /dev/null || { echo "release $x: none"; continue; }
+              awk 'NR == FNR {have[$1]; next} !($1 in have)' TARS.txt TARS.extra > TARS.new
+              cut -d' ' -f1 TARS.new > TARS.names
+              cat TARS.new >> TARS.txt
+              if [ -s INDEX.tsv ] && curl -fsSL --retry 3 "$xb/INDEX.tsv.gz" 2> /dev/null | gunzip > INDEX.extra; then
+                awk -F'\t' 'NR == FNR {want[$1]; next} $1 in want' TARS.names INDEX.extra >> INDEX.tsv
+              fi
+              echo "release $x: $(wc -l < TARS.new) tars"
+              rm -f TARS.extra TARS.new TARS.names INDEX.extra
+            done
           fi
           # the differential tests in 4 jobs unless asked otherwise (one job runs close to two hours on a runner)
           if [ -n "$DJ" ]; then args+=(--diff-jobs "$DJ"); elif ! grep -q '^diff-jobs ' LAYOUT 2> /dev/null; then args+=(--diff-jobs 4); fi

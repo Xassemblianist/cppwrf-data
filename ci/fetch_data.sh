@@ -4,23 +4,48 @@
 # parts download while one is unpacked. Lines "TAR name bytes download_s unpack_s" go to $LOG (default data.txt),
 # failures as "DATA_FAILED ..." to setup.out. A release whose SHA256SUMS lists LAYOUT (data-v2) is in the packs layout:
 # the names are packs (TARS of plan.py --layout packs), fetched several at once (below).
-#   DATA_REPO (Xassemblianist/cppwrf-data), DATA_TAG (data-v1), PARTS (a scratch directory, default DEST/../parts)
+# The tars of a release that is not in the packs layout may also be in the releases of DATA_EXTRA_TAGS (a GitHub
+# release holds at most 1000 assets: data-v1 is full, later tars go to the next tar release): each asset comes from
+# the first release (DATA_TAG, then DATA_EXTRA_TAGS in order) whose SHA256SUMS lists it; an extra release that does not
+# exist (yet) is left out ("RELEASE <tag> absent" in $LOG).
+#   DATA_REPO (Xassemblianist/cppwrf-data), DATA_TAG (data-v1), DATA_EXTRA_TAGS (comma list, default data-v3; empty:
+#   none), PARTS (a scratch directory, default DEST/../parts), DATA_URL_BASE (the releases' URL, default
+#   https://github.com/$DATA_REPO/releases/download: a mirror, tests)
 set -uo pipefail
 DEST=$1 LIST=$2
-REPO=${DATA_REPO:-Xassemblianist/cppwrf-data} TAG=${DATA_TAG:-data-v1}
+REPO=${DATA_REPO:-Xassemblianist/cppwrf-data} TAG=${DATA_TAG:-data-v1} EXTRA=${DATA_EXTRA_TAGS-data-v3}
 P=${PARTS:-$(dirname "$DEST")/parts} LOG=${LOG:-data.txt} SETUP=${SETUP:-setup.out}
-URL=https://github.com/$REPO/releases/download/$TAG
+UB=${DATA_URL_BASE:-https://github.com/$REPO/releases/download}
+URL=$UB/$TAG
 mkdir -p "$DEST" "$P"
-get() {  # get NAME: one asset with retries
-  local i
+: > "$P/ASSETS"  # NAME BASE-URL: the release of each asset (none listed: URL)
+get() {  # get NAME: one asset with retries, from its release
+  local i base
+  base=$(awk -v n="$1" '$1 == n {print $2; exit}' "$P/ASSETS")
   for i in 1 2 3 4 5; do
-    curl -fsSL --retry 3 --connect-timeout 30 -o "$P/$1.tmp" "$URL/$1" && mv "$P/$1.tmp" "$P/$1" && return 0
+    curl -fsSL --retry 3 --connect-timeout 30 -o "$P/$1.tmp" "${base:-$URL}/$1" && mv "$P/$1.tmp" "$P/$1" && return 0
     sleep $((10 * i))
   done
   return 1
 }
 export -f get; export P URL
 get SHA256SUMS || { echo "DATA_FAILED SHA256SUMS of $REPO $TAG" >> "$SETUP"; exit 1; }
+if ! grep -qE '  LAYOUT$' "$P/SHA256SUMS" && [ -n "$EXTRA" ]; then
+  # the extra tar releases: their assets that the releases before do not have, with their release's URL
+  awk -v u="$URL" '{print $2, u}' "$P/SHA256SUMS" > "$P/ASSETS"
+  for x in ${EXTRA//,/ }; do
+    xu=$UB/$x
+    if curl -fsSL --retry 3 --connect-timeout 30 -o "$P/SHA256SUMS.$x" "$xu/SHA256SUMS" 2> /dev/null; then
+      awk 'NR == FNR {have[$1]; next} !($2 in have)' "$P/ASSETS" "$P/SHA256SUMS.$x" > "$P/SHA256SUMS.$x.new"
+      awk -v u="$xu" '{print $2, u}' "$P/SHA256SUMS.$x.new" >> "$P/ASSETS"
+      cat "$P/SHA256SUMS.$x.new" >> "$P/SHA256SUMS"
+      echo "RELEASE $x $(wc -l < "$P/SHA256SUMS.$x.new") assets" >> "$LOG"
+      rm -f "$P/SHA256SUMS.$x" "$P/SHA256SUMS.$x.new"
+    else
+      echo "RELEASE $x absent" >> "$LOG"
+    fi
+  done
+fi
 if grep -qE '  LAYOUT$' "$P/SHA256SUMS"; then
   # the packs layout (data-v2, ci/repack/layout.py): each file in exactly one pack, so the packs unpack in any order;
   # $FETCH_JOBS (default 8) packs at once, each streamed from its parts (checked, ci/fetch_pack.py) into tar

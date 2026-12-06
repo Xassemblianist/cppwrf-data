@@ -17,6 +17,12 @@ files, and the differential tests use the WRF builds of the `wrf-build` release;
 relative links) restore the links between reference directories that the re-pack left out and are unpacked after
 all of a job's tars.
 
+Release `data-v3`: the tars after `data-v1` filled up (a GitHub release holds at most 1000 assets), in data-v1's form
+(parts, `SHA256SUMS`, `TARS.txt`, `INDEX.tsv.gz`, `NAME.tar.links`). `ci/fetch_data.sh` takes each asset from the
+first release that lists it (`DATA_TAG`, then `DATA_EXTRA_TAGS`, default `data-v3`; a release that does not exist yet
+is left out) and `suite.yml`'s plan merges the releases' `TARS.txt` / `INDEX.tsv.gz` the same way. Upload a new tar
+there with `stage.yml` (`data_tag: data-v3`); the release must exist first (`gh release create data-v3`).
+
 Release `data-v2`: the same data in the packs layout, so that a suite job downloads only the files its checks read
 (made on runners from data-v1, which stays as it is; `.github/workflows/scan.yml`, `repack.yml`, `ci/repack/`). The
 data is data-v1's tars unpacked in vm_data.txt's order and then the `.links` tars, each file or link in exactly one
