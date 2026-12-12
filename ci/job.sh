@@ -17,7 +17,7 @@ mkdir -p $O; touch $O/setup.out
 export DEBIAN_FRONTEND=noninteractive
 packages() {
   apt-get -qq update > /dev/null && apt-get -qq install -y build-essential cmake gfortran libnetcdf-dev libnetcdff-dev \
-    python3-netcdf4 python3-numpy curl ca-certificates git ccache zstd > $O/packages.log 2>&1 \
+    python3-netcdf4 python3-numpy curl ca-certificates git ccache zstd nodejs > $O/packages.log 2>&1 \
     || { echo "SETUP_FAILED packages (packages.log)" >> $O/setup.out; exit 1; }
   dpkg-query -W -f='${Package} ${Version}\n' libc6 libgcc-s1 gcc-14 g++-14 gfortran-14 cmake libnetcdf22 libnetcdff7 \
     python3.13 python3-numpy python3-netcdf4 > $O/versions.txt 2>&1
