@@ -14,6 +14,9 @@
 #    builds in /w/wrf/WRF-4.8.0-FLAVOR): it may make base directories base_NAME there (a reference line's BASE_RUN
 #    is then /w/wrf_runs/base_NAME), e.g. a copy of a data run with an edited wrfinput or WRF 4.8.0's tables; the
 #    base_* directories go into the refs tar and refs_md5.txt with the run directories (with no refs, they alone).
+# Assets are published only when the run succeeded as a whole: setup (preload library, data fetch), prep, every
+# reference command, the refs tar and any rerun. Otherwise the job fails and uploads nothing to the release; the
+# logs (out/, with refs_md5.txt) stay in the wrfref-logs artifact either way.
 name: wrfref
 run-name: ${{ inputs.tag }}
 on:
@@ -126,7 +129,8 @@ jobs:
               echo "python3 /w/src/tools/gcp/wrf_ref_run.py /w/data $W /w/wrf/wrf_$fl.exe $name $base $sets"
             done < /w/refs.txt > /w/out/cmds.txt
             if [ -s /w/refs.txt ]; then
-              xargs -P "$(nproc)" -I{} sh -c '{}' < /w/out/cmds.txt > /w/out/refs.out 2>&1
+              xargs -P "$(nproc)" -I{} sh -c '{}' < /w/out/cmds.txt > /w/out/refs.out 2>&1 ||
+                echo "REFS FAILED (a reference command exited non-zero: out/refs.out)" >> /w/out/setup.out
               names=$(awk 'NF {print $1}' /w/refs.txt)
               { CPPWRF_WRF_RUNS=$W bash /w/src/tests/verify/make_restart_refs.sh $names
                 CPPWRF_WRF_RUNS=$W bash /w/src/tests/verify/make_resumed_refs.sh $names; } >> /w/out/refs.out 2>&1
@@ -135,9 +139,11 @@ jobs:
                    cd $W && ls -d base_* 2>/dev/null)
             ( cd $W && find $dirs -type f \( -name 'wrfout_*' -o -name 'wrfrst_*' -o -name 'auxhist*' -o -name 'wrfinput_*' \
                 -o -name 'wrfbdy_*' -o -name 'wrflowinp_*' -o -name 'wrffdda_*' \) | sort | xargs -r md5sum | awk '{print "MD5", $2, $1}' ) > /w/out/refs_md5.txt
-            mkdir -p /w/fetch && tar cf - -C $W $dirs | split -b 1900M -d -a 3 - /w/fetch/refs.tar.part
+            mkdir -p /w/fetch && tar cf - -C $W $dirs | split -b 1900M -d -a 3 - /w/fetch/refs.tar.part ||
+              echo "REFS TAR FAILED" >> /w/out/setup.out
           fi
           [ -z "$(cat /w/rerun.txt)" ] || bash /w/ci/ci/wrf_rerun.sh /w/data /w/out $(cat /w/rerun.txt)
+          echo done > /w/out/job_done
           true
           EOF
           docker run --rm -v "$GITHUB_WORKSPACE:/w" -e DATA -e DATA_TAG -e DATA_REPO debian:13 bash /w/job.sh
@@ -146,20 +152,24 @@ jobs:
       - name: assets
         env: {TAG: "${{ inputs.tag }}"}
         run: |
+          # the run's status first: nothing goes to the release unless setup, prep, the references, the refs tar
+          # and any rerun all succeeded (the logs: the wrfref-logs artifact)
+          bad=0
+          [ -f out/job_done ] || { echo "the container job did not finish"; bad=1; }
+          grep . out/setup.out && bad=1 || true
+          [ ! -f out/rerun.log ] || grep -qx "exit 0" out/rerun.log || { echo "RERUN FAILED (out/rerun.log)"; bad=1; }
+          [ ! -f out/refs.out ] || ! grep -qE "FAILED" out/refs.out || { echo "REFS FAILED (out/refs.out)"; bad=1; }
+          if [ $bad != 0 ]; then echo "not published: see the wrfref-logs artifact"; exit 1; fi
           gh release view wrfref -R "$CI_REPO" > /dev/null 2>&1 ||
             gh release create wrfref -R "$CI_REPO" --title wrfref --notes "WRF reference runs of the wrfref workflow"
           for f in fetch/refs.tar.part*; do
             [ -e "$f" ] || continue
-            cp "$f" "$TAG-$(basename "$f")" && gh release upload wrfref "$TAG-$(basename "$f")" -R "$CI_REPO" --clobber && rm "$TAG-$(basename "$f")"
+            cp "$f" "$TAG-$(basename "$f")" && gh release upload wrfref "$TAG-$(basename "$f")" -R "$CI_REPO" --clobber &&
+              rm "$TAG-$(basename "$f")" || { echo "upload of $f failed"; exit 1; }
           done
           if [ -f out/refs_md5.txt ]; then
             cp out/refs_md5.txt "$TAG-refs_md5.txt" && gh release upload wrfref "$TAG-refs_md5.txt" -R "$CI_REPO" --clobber
           fi
-          bad=0
-          grep . out/setup.out && bad=1 || true
-          [ ! -f out/rerun.log ] || grep -qx "exit 0" out/rerun.log || bad=1
-          [ ! -f out/refs.out ] || ! grep -qE "FAILED" out/refs.out || bad=1
-          exit $bad
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: wrfref-logs, path: "out/", retention-days: 30}
