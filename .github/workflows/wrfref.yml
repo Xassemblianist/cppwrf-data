@@ -14,9 +14,15 @@
 #    builds in /w/wrf/WRF-4.8.0-FLAVOR): it may make base directories base_NAME there (a reference line's BASE_RUN
 #    is then /w/wrf_runs/base_NAME), e.g. a copy of a data run with an edited wrfinput or WRF 4.8.0's tables; the
 #    base_* directories go into the refs tar and refs_md5.txt with the run directories (with no refs, they alone).
-# Assets are published only when the run succeeded as a whole: setup (preload library, data fetch), prep, every
-# reference command, the refs tar and any rerun. Otherwise the job fails and uploads nothing to the release; the
-# logs (out/, with refs_md5.txt) stay in the wrfref-logs artifact either way.
+# A failed setup (preload library, data fetch) or prep stops the job before the references: no reference command,
+# no restart / resumed reference, no refs tar and no rerun run then. Assets are published only when the run succeeded
+# as a whole: setup, prep, every reference command, the restart and resumed references (each run's success line
+# and its files, for every reference with a 3-step run; run.steps=0 makes none), the refs tar and any requested
+# rerun (rerun.log ending "exit 0"). Otherwise the job fails and uploads nothing to the release; the logs (out/,
+# with refs_md5.txt) stay in the wrfref-logs artifact either way. The parts are followed by TAG-refs_md5.txt and,
+# last, TAG-refs_parts.txt ("NAME BYTES SHA256" of every part, in order): a tag without it is incomplete (an
+# upload stopped part-way). CPPWRF's tools/longrun preps require this revision (the next line) and the inventory.
+# wrfref-gate: 2
 name: wrfref
 run-name: ${{ inputs.tag }}
 on:
@@ -119,36 +125,56 @@ jobs:
           [ -z "$DATA" ] || LOG=/w/out/data.txt SETUP=/w/out/setup.out PARTS=/w/parts bash /w/ci/ci/fetch_data.sh /w/data "$DATA"
           for fl in r8 r8d8 r4; do [ -e /w/wrf/WRF-4.8.0-$fl/main/wrf.exe ] && ln -sfn /w/wrf/WRF-4.8.0-$fl/main/wrf.exe /w/wrf/wrf_$fl.exe; done
           W=/w/wrf_runs; mkdir -p $W
-          if grep -q '[^[:space:]]' /w/prep.sh; then
+          if [ ! -s /w/out/setup.out ] && grep -q '[^[:space:]]' /w/prep.sh; then
             ( cd $W && bash -e /w/prep.sh ) > /w/out/prep.out 2>&1 || echo "PREP FAILED (out/prep.out)" >> /w/out/setup.out
           fi
-          # the refs (and the prep's base_* directories) into the refs tar; with no refs, the prep's base_* alone
-          names=
-          if [ -s /w/refs.txt ] || ls -d $W/base_* > /dev/null 2>&1; then
-            while read -r name base fl sets; do
-              echo "python3 /w/src/tools/gcp/wrf_ref_run.py /w/data $W /w/wrf/wrf_$fl.exe $name $base $sets"
-            done < /w/refs.txt > /w/out/cmds.txt
-            if [ -s /w/refs.txt ]; then
-              xargs -P "$(nproc)" -I{} sh -c '{}' < /w/out/cmds.txt > /w/out/refs.out 2>&1 ||
-                echo "REFS FAILED (a reference command exited non-zero: out/refs.out)" >> /w/out/setup.out
-              names=$(awk 'NF {print $1}' /w/refs.txt)
-              { CPPWRF_WRF_RUNS=$W bash /w/src/tests/verify/make_restart_refs.sh $names
-                CPPWRF_WRF_RUNS=$W bash /w/src/tests/verify/make_resumed_refs.sh $names; } >> /w/out/refs.out 2>&1
+          if [ -s /w/out/setup.out ]; then
+            # a failed setup or prep: nothing more runs (no reference may start from a half-made prep)
+            echo "setup or prep failed (out/setup.out): no references, no refs tar, no rerun" | tee /w/out/skipped.txt
+          else
+            # the refs (and the prep's base_* directories) into the refs tar; with no refs, the prep's base_* alone
+            names=
+            if [ -s /w/refs.txt ] || ls -d $W/base_* > /dev/null 2>&1; then
+              while read -r name base fl sets; do
+                echo "python3 /w/src/tools/gcp/wrf_ref_run.py /w/data $W /w/wrf/wrf_$fl.exe $name $base $sets"
+              done < /w/refs.txt > /w/out/cmds.txt
+              if [ -s /w/refs.txt ]; then
+                xargs -P "$(nproc)" -I{} sh -c '{}' < /w/out/cmds.txt > /w/out/refs.out 2>&1 ||
+                  echo "REFS FAILED (a reference command exited non-zero: out/refs.out)" >> /w/out/setup.out
+                names=$(awk 'NF {print $1}' /w/refs.txt)
+                CPPWRF_WRF_RUNS=$W bash /w/src/tests/verify/make_restart_refs.sh $names >> /w/out/refs.out 2>&1 ||
+                  echo "RESTART REFS FAILED (make_restart_refs.sh exit status: out/refs.out)" >> /w/out/setup.out
+                CPPWRF_WRF_RUNS=$W bash /w/src/tests/verify/make_resumed_refs.sh $names >> /w/out/refs.out 2>&1 ||
+                  echo "RESUMED REFS FAILED (make_resumed_refs.sh exit status: out/refs.out)" >> /w/out/setup.out
+                # whatever the generators' exit status (an older src_ref's always 0): every reference with a 3-step
+                # run (run_NAME/steps; run.steps=0 makes none) has rst_NAME and rsm_NAME with WRF's success line and
+                # at least one wrfrst / wrfout file each
+                for n in $names; do
+                  [ -d "$W/run_$n/steps" ] || continue
+                  for x in rst:wrfrst rsm:wrfout; do
+                    d=$W/${x%%:*}_$n
+                    grep -qs "SUCCESS COMPLETE WRF" "$d/wrf.log" "$d/rsl.error.0000" && ls "$d" 2>/dev/null | grep -q "^${x#*:}_" ||
+                      echo "${x%%:*}_$n FAILED (no SUCCESS COMPLETE WRF or no ${x#*:} file)" >> /w/out/setup.out
+                  done
+                done
+              fi
+              dirs=$(for n in $names; do for p in run rst rsm; do [ -d "$W/${p}_$n" ] && echo "${p}_$n"; done; done
+                     cd $W && ls -d base_* 2>/dev/null)
+              ( cd $W && find $dirs -type f \( -name 'wrfout_*' -o -name 'wrfrst_*' -o -name 'auxhist*' -o -name 'wrfinput_*' \
+                  -o -name 'wrfbdy_*' -o -name 'wrflowinp_*' -o -name 'wrffdda_*' \) | sort | xargs -r md5sum | awk '{print "MD5", $2, $1}' ) > /w/out/refs_md5.txt
+              mkdir -p /w/fetch && tar cf - -C $W $dirs | split -b 1900M -d -a 3 - /w/fetch/refs.tar.part ||
+                echo "REFS TAR FAILED" >> /w/out/setup.out
             fi
-            dirs=$(for n in $names; do for p in run rst rsm; do [ -d "$W/${p}_$n" ] && echo "${p}_$n"; done; done
-                   cd $W && ls -d base_* 2>/dev/null)
-            ( cd $W && find $dirs -type f \( -name 'wrfout_*' -o -name 'wrfrst_*' -o -name 'auxhist*' -o -name 'wrfinput_*' \
-                -o -name 'wrfbdy_*' -o -name 'wrflowinp_*' -o -name 'wrffdda_*' \) | sort | xargs -r md5sum | awk '{print "MD5", $2, $1}' ) > /w/out/refs_md5.txt
-            mkdir -p /w/fetch && tar cf - -C $W $dirs | split -b 1900M -d -a 3 - /w/fetch/refs.tar.part ||
-              echo "REFS TAR FAILED" >> /w/out/setup.out
+            if grep -q '[^[:space:]]' /w/rerun.txt; then
+              bash /w/ci/ci/wrf_rerun.sh /w/data /w/out $(cat /w/rerun.txt) || echo "RERUN FAILED (out/rerun.log)" >> /w/out/setup.out
+            fi
           fi
-          [ -z "$(cat /w/rerun.txt)" ] || bash /w/ci/ci/wrf_rerun.sh /w/data /w/out $(cat /w/rerun.txt)
           echo done > /w/out/job_done
           true
           EOF
           docker run --rm -v "$GITHUB_WORKSPACE:/w" -e DATA -e DATA_TAG -e DATA_REPO debian:13 bash /w/job.sh
           sudo chown -R "$(id -u)" .
-          cat out/setup.out out/data.txt out/prep.out out/refs.out out/rerun.log 2>/dev/null || true
+          cat out/setup.out out/skipped.txt out/data.txt out/prep.out out/refs.out out/rerun.log 2>/dev/null || true
       - name: assets
         env: {TAG: "${{ inputs.tag }}"}
         run: |
@@ -157,18 +183,33 @@ jobs:
           bad=0
           [ -f out/job_done ] || { echo "the container job did not finish"; bad=1; }
           grep . out/setup.out && bad=1 || true
-          [ ! -f out/rerun.log ] || grep -qx "exit 0" out/rerun.log || { echo "RERUN FAILED (out/rerun.log)"; bad=1; }
+          # a requested rerun must have its log, ending "exit 0" (wrf_rerun.sh)
+          if grep -q '[^[:space:]]' rerun.txt; then
+            [ "$(tail -1 out/rerun.log 2>/dev/null)" = "exit 0" ] || { echo "RERUN FAILED or missing (out/rerun.log)"; bad=1; }
+          fi
           [ ! -f out/refs.out ] || ! grep -qE "FAILED" out/refs.out || { echo "REFS FAILED (out/refs.out)"; bad=1; }
           if [ $bad != 0 ]; then echo "not published: see the wrfref-logs artifact"; exit 1; fi
           gh release view wrfref -R "$CI_REPO" > /dev/null 2>&1 ||
             gh release create wrfref -R "$CI_REPO" --title wrfref --notes "WRF reference runs of the wrfref workflow"
+          # the completion inventory, made before any upload and uploaded last (CPPWRF's tools/longrun read a tag only
+          # through it): each part's asset name, size and sha256
+          : > parts.txt
+          for f in fetch/refs.tar.part*; do
+            [ -e "$f" ] || continue
+            echo "$TAG-$(basename "$f") $(stat -c %s "$f") $(sha256sum < "$f" | cut -c1-64)" >> parts.txt
+          done
           for f in fetch/refs.tar.part*; do
             [ -e "$f" ] || continue
             cp "$f" "$TAG-$(basename "$f")" && gh release upload wrfref "$TAG-$(basename "$f")" -R "$CI_REPO" --clobber &&
               rm "$TAG-$(basename "$f")" || { echo "upload of $f failed"; exit 1; }
           done
           if [ -f out/refs_md5.txt ]; then
-            cp out/refs_md5.txt "$TAG-refs_md5.txt" && gh release upload wrfref "$TAG-refs_md5.txt" -R "$CI_REPO" --clobber
+            cp out/refs_md5.txt "$TAG-refs_md5.txt" && gh release upload wrfref "$TAG-refs_md5.txt" -R "$CI_REPO" --clobber ||
+              { echo "upload of refs_md5.txt failed"; exit 1; }
+          fi
+          if [ -s parts.txt ]; then
+            cp parts.txt "$TAG-refs_parts.txt" && gh release upload wrfref "$TAG-refs_parts.txt" -R "$CI_REPO" --clobber ||
+              { echo "upload of the completion inventory failed"; exit 1; }
           fi
       - uses: actions/upload-artifact@v4
         if: always()
