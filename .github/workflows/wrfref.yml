@@ -14,10 +14,12 @@
 #    builds in /w/wrf/WRF-4.8.0-FLAVOR): it may make base directories base_NAME there (a reference line's BASE_RUN
 #    is then /w/wrf_runs/base_NAME), e.g. a copy of a data run with an edited wrfinput or WRF 4.8.0's tables; the
 #    base_* directories go into the refs tar and refs_md5.txt with the run directories (with no refs, they alone).
-# A failed setup (preload library, data fetch) or prep stops the job before the references: no reference command,
+# A failed setup step (package install, preload library, data fetch: any non-zero exit status, also one that wrote
+# nothing to setup.out; on the runner, a failed WRF build download) or prep stops the job before the references: no reference command,
 # no restart / resumed reference, no refs tar and no rerun run then. Assets are published only when the run succeeded
 # as a whole: setup, prep, every reference command, the restart and resumed references (each run's success line
-# and its files, for every reference with a 3-step run; run.steps=0 makes none), the refs tar and any requested
+# and its complete output inventory, every domain and frame: ci/ref_inventory.py; for every reference with a 3-step
+# run; run.steps=0 makes none), the refs tar and any requested
 # rerun (rerun.log ending "exit 0"). Otherwise the job fails and uploads nothing to the release; the logs (out/,
 # with refs_md5.txt) stay in the wrfref-logs artifact either way. The parts are followed by TAG-refs_md5.txt and,
 # last, TAG-refs_parts.txt ("NAME BYTES SHA256" of every part, in order): a tag without it is incomplete (an
@@ -96,6 +98,7 @@ jobs:
         env: {REFS: "${{ inputs.refs }}", RERUN: "${{ inputs.rerun }}", SRC: "${{ inputs.src_ref }}", FLS: "${{ inputs.flavors }}",
               PREP: "${{ inputs.prep }}"}
         run: |
+          set -euo pipefail  # (a failed download of a WRF build in the pipe below stops the job)
           printf '%s\n' "$PREP" > prep.sh; cat prep.sh
           printf '%s\n' "$REFS" | tr ';' '\n' | sed 's/^ *//' | grep -v '^\s*$' > refs.txt || true
           echo "$RERUN" > rerun.txt; cat refs.txt rerun.txt
@@ -105,6 +108,7 @@ jobs:
             key=$(sha256sum ci/ci/wrf_build.sh | cut -c1-12)
             [ "$fl" != r4 ] || key=$(cat ci/ci/wrf_build.sh ci/ci/wrf_build_r4.sh | sha256sum | cut -c1-12)
             gh release download wrf-build -R "$CI_REPO" -p "wrf-4.8.0-$fl-$key.tar.zst" -O - | zstd -dq | tar xf - -C wrf
+            test -x "wrf/WRF-4.8.0-$fl/main/wrf.exe"
           done
           ls wrf
       - name: WRF runs (Debian 13 container)
@@ -113,16 +117,23 @@ jobs:
           cat > job.sh <<'EOF'
           set -uo pipefail
           export DEBIAN_FRONTEND=noninteractive
-          apt-get -qq update > /dev/null && apt-get -qq install -y curl ca-certificates libnetcdf22 libnetcdff7 libgfortran5 python3-netcdf4 python3-numpy g++ > /dev/null
-          mkdir -p /w/out; : > /w/out/setup.out
-          { grep -m1 'model name' /proc/cpuinfo; grep -m1 vendor_id /proc/cpuinfo; echo "nproc $(nproc)"; } > /w/out/cpu.txt
+          # every setup step's exit status: a non-zero one is a setup.out line (and nothing after the setup runs), also
+          # when the step itself wrote nothing there
+          mkdir -p /w/out && : > /w/out/setup.out || exit 1
+          { apt-get -qq update && apt-get -qq install -y curl ca-certificates libnetcdf22 libnetcdff7 libgfortran5 python3-netcdf4 python3-numpy g++; } > /w/out/apt.log 2>&1 ||
+            echo "SETUP apt-get (exit $?: out/apt.log)" >> /w/out/setup.out
+          { grep -m1 'model name' /proc/cpuinfo; grep -m1 vendor_id /proc/cpuinfo; echo "nproc $(nproc)"; } > /w/out/cpu.txt ||
+            echo "SETUP cpu.txt (exit $?)" >> /w/out/setup.out
           # WRF's vectorised loops call glibc libmvec's 2-lane log / log10, whose bits differ on AMD CPUs (rcpps): the
           # references are Intel-made, so wrf.exe takes them from CPPWRF's tests/phys/libmvec_intel.cpp (Intel's bits
           # on every x86-64 CPU), preloaded
           g++ -std=c++20 -O2 -ffp-contract=off -fno-exceptions -fno-rtti -fPIC -shared -I/w/src/src \
             /w/src/tests/phys/libmvec_intel.cpp -o /w/libmvec_intel.so || echo "SETUP libmvec_intel.so" >> /w/out/setup.out
           export LD_PRELOAD=/w/libmvec_intel.so
-          [ -z "$DATA" ] || LOG=/w/out/data.txt SETUP=/w/out/setup.out PARTS=/w/parts bash /w/ci/ci/fetch_data.sh /w/data "$DATA"
+          if [ -n "$DATA" ]; then
+            LOG=/w/out/data.txt SETUP=/w/out/setup.out PARTS=/w/parts bash /w/ci/ci/fetch_data.sh /w/data "$DATA" ||
+              echo "SETUP fetch_data.sh (exit $?: out/data.txt)" >> /w/out/setup.out
+          fi
           for fl in r8 r8d8 r4; do [ -e /w/wrf/WRF-4.8.0-$fl/main/wrf.exe ] && ln -sfn /w/wrf/WRF-4.8.0-$fl/main/wrf.exe /w/wrf/wrf_$fl.exe; done
           W=/w/wrf_runs; mkdir -p $W
           if [ ! -s /w/out/setup.out ] && grep -q '[^[:space:]]' /w/prep.sh; then
@@ -148,13 +159,17 @@ jobs:
                   echo "RESUMED REFS FAILED (make_resumed_refs.sh exit status: out/refs.out)" >> /w/out/setup.out
                 # whatever the generators' exit status (an older src_ref's always 0): every reference with a 3-step
                 # run (run_NAME/steps; run.steps=0 makes none) has rst_NAME and rsm_NAME with WRF's success line and
-                # at least one wrfrst / wrfout file each
+                # their complete inventory (ci/ref_inventory.py: every domain to max_dom, every history frame and
+                # every wrfrst file due on the step grid, the resumed run's seeds those of rst_NAME)
                 for n in $names; do
                   [ -d "$W/run_$n/steps" ] || continue
-                  for x in rst:wrfrst rsm:wrfout; do
-                    d=$W/${x%%:*}_$n
-                    grep -qs "SUCCESS COMPLETE WRF" "$d/wrf.log" "$d/rsl.error.0000" && ls "$d" 2>/dev/null | grep -q "^${x#*:}_" ||
-                      echo "${x%%:*}_$n FAILED (no SUCCESS COMPLETE WRF or no ${x#*:} file)" >> /w/out/setup.out
+                  for x in rst rsm; do
+                    d=$W/${x}_$n
+                    grep -qs "SUCCESS COMPLETE WRF" "$d/wrf.log" "$d/rsl.error.0000" ||
+                      echo "${x}_$n FAILED (no SUCCESS COMPLETE WRF)" >> /w/out/setup.out
+                    seed=; [ $x = rst ] || seed="--seed-from $W/rst_$n"
+                    python3 /w/ci/ci/ref_inventory.py "$d" $seed >> /w/out/refs.out 2>&1 ||
+                      echo "${x}_$n FAILED (incomplete output inventory: INVENTORY lines of out/refs.out)" >> /w/out/setup.out
                   done
                 done
               fi
