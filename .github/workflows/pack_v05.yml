@@ -1,0 +1,60 @@
+name: Pack standalone v05 GPU references
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Register the verified parts on data-v3
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - name: Check disk before checkout
+        run: |
+          df -h .
+          test "$(df -B1 --output=avail . | tail -1)" -ge 13958643712
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: bash ci/v05/pack_v05.sh pack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCAN_WORDS: ${{ secrets.SCAN_WORDS }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v05-${{ github.run_id }}
+          path: parts/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+  register:
+    if: inputs.publish == true
+    needs: pack
+    permissions:
+      contents: write
+    concurrency:
+      group: data-v3-publish
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - run: test "$(df -B1 --output=avail . | tail -1)" -ge 8589934592
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v4
+        with:
+          name: v05-${{ github.run_id }}
+          path: parts
+      - run: bash ci/v05/pack_v05.sh publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: recovery/
+          retention-days: 30
