@@ -1,0 +1,11 @@
+MD5 run_MNC_r8/steps/wrfout_d01_2026-10-12_00:00:00 39ebd38b407fcf15f6b3556a829e2a3e
+MD5 run_MNC_r8/steps/wrfout_d02_2026-10-12_00:00:00 5e2f088b12eb2caf372d41777bd2d6c1
+MD5 run_MNC_r8/wrfbdy_d01 c97563cf0a706d35f33482241a9d0a6c
+MD5 run_MNC_r8/wrfinput_d01 48fcbbad2f9b298b15e6fc2c357063dc
+MD5 run_MNC_r8/wrfinput_d02 d8329a945a9e95ffecb87d62be443af2
+MD5 run_MNC_r8/wrfout_d01_2026-10-12_00:00:00 045a3043081b75d98d0bbc7e41c3fc6e
+MD5 run_MNC_r8/wrfout_d02_2026-10-12_00:00:00 0a81743d9477b78d789199d7828a1afb
+MD5 run_MNT_r8/steps/wrfout_d01_2026-10-12_00:00:00 74f87011191c21f4f4fb18f1ca23725e
+MD5 run_MNT_r8/steps/wrfout_d02_2026-10-12_00:00:00 2d289896962e34e0d0e06bf3a4e1bc38
+MD5 run_MNT_r8/wrfout_d01_2026-10-12_00:00:00 e32e9bd86fa0f11e0e9e6238927c6ed0
+MD5 run_MNT_r8/wrfout_d02_2026-10-12_00:00:00 61fee6d9433f8ccbdaece8dd93b60448

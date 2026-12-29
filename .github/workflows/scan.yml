@@ -1,0 +1,177 @@
+name: CPPWRF reference byte audit
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+  PYTHONUNBUFFERED: "1"
+  AUDIT_KEY: refaudit-${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Assign whole archives by byte size
+        run: python3 audit.py plan
+      - uses: actions/cache/save@v4
+        with:
+          path: plan.json
+          key: ${{ env.AUDIT_KEY }}-plan
+
+  scan:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    strategy:
+      fail-fast: false
+      max-parallel: 15
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore release plan
+        uses: actions/cache/restore@v4
+        with:
+          path: plan.json
+          key: ${{ env.AUDIT_KEY }}-plan
+          fail-on-cache-miss: true
+      - name: Stream and hash archives
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: python3 audit.py scan "$SHARD"
+      - name: Save scan metadata including any errors
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: exchange/${{ matrix.shard }}.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-${{ matrix.shard }}-done
+
+  report:
+    needs: [plan, scan]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Restore release plan
+        uses: actions/cache/restore@v4
+        with:
+          path: plan.json
+          key: ${{ env.AUDIT_KEY }}-plan
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/0.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-0-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/1.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-1-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/2.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-2-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/3.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-3-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/4.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-4-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/5.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-5-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/6.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-6-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/7.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-7-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/8.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-8-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/9.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-9-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/10.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-10-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/11.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-11-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/12.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-12-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/13.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-13-done
+      - uses: actions/cache/restore@v4
+        if: always()
+        with:
+          path: exchange/14.json.gz
+          key: ${{ env.AUDIT_KEY }}-shard-14-done
+      - name: Reconcile indexes and print counts and DIFFERENT files
+        if: always()
+        run: python3 audit.py merge
+      - name: Upload one result including failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cppwrf-reference-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: report/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Require all upstream jobs to have succeeded
+        if: always()
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          SCAN_RESULT: ${{ needs.scan.result }}
+        run: |
+          set -eu
+          test "$PLAN_RESULT" = success
+          test "$SCAN_RESULT" = success

@@ -1,0 +1,7 @@
+MD5 base_NMPSZ/wrfbdy_d01 ea0688bad0ed7372144f5137f376314c
+MD5 base_NMPSZ/wrfinput_d01 59c3a85e2dc6b21df323124f7701ce9f
+MD5 base_NMPSZ/wrfinput_d02 cba3bfdfb444dfbccb82ee924bddfad0
+MD5 run_NMPSZ_r8/steps/wrfout_d01_2026-10-12_00:00:00 987ada48c2383e87bded202d3d96f1f7
+MD5 run_NMPSZ_r8/steps/wrfout_d02_2026-10-12_00:00:00 ff57dfce5981c8d27eb8231a107b40ac
+MD5 run_NMPSZ_r8/wrfout_d01_2026-10-12_00:00:00 3a4c24ce4c96091a4ef50df8cefc36fa
+MD5 run_NMPSZ_r8/wrfout_d02_2026-10-12_00:00:00 59089b2f199fdb8261037d6577af943b

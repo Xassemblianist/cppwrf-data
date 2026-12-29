@@ -1,0 +1,10 @@
+MD5 base_CN3R4/wrfbdy_d01 68f0ea175765862a14e86fbe7c7945bc
+MD5 base_CN3R4/wrfinput_d01 47d344bc79f46bb9bfd07e7c83a2f1f9
+MD5 base_CN3R4/wrfinput_d02 23b1e38e653c8e5f9c67c601980c4e1a
+MD5 run_MV2_cpu_sp/steps/wrfout_d01_2026-10-12_00:00:00 89d1298d7d2282b4ea59d7e86e540179
+MD5 run_MV2_cpu_sp/steps/wrfout_d02_2026-10-12_00:00:00 919a9e6fbc110e15c45b1fdc4457ad00
+MD5 run_MV2_cpu_sp/wrfout_d01_2026-10-12_00:00:00 89d1298d7d2282b4ea59d7e86e540179
+MD5 run_MV2_cpu_sp/wrfout_d02_2026-10-12_00:00:00 919a9e6fbc110e15c45b1fdc4457ad00
+MD5 run_VX2_cpu_sp/wrfout_d01_2026-10-12_00:00:00 6326e0479487d215248ee0e9a908a3ad
+MD5 run_VX2_cpu_sp/wrfout_d02_2026-10-12_00:00:00 fe70d2d23e44a1dfa9da05b6da579f03
+MD5 run_VX2_cpu_sp/wrfout_d02_2026-10-12_00:10:00 bb76d994478ce1400bd052bb752edc6a

@@ -1,0 +1,12 @@
+MD5 base_P4R4/wrfbdy_d01 68f0ea175765862a14e86fbe7c7945bc
+MD5 base_P4R4/wrfinput_d01 47d344bc79f46bb9bfd07e7c83a2f1f9
+MD5 run_DFI1_r4/wrfinput_initialized_d01 fe136944272c123bb2fb54e48b42f712
+MD5 run_DFI1_r4/wrfout_d01_2026-10-12_00:10:00 5a9316273886d0a873a8788371883f70
+MD5 run_DFI2_r4/wrfinput_initialized_d01 a2c3da081370f89e367de74d30739c9c
+MD5 run_DFI2_r4/wrfout_d01_2026-10-12_00:00:00 d9e6771c6e2bbafe4f1ffe8c68c743ac
+MD5 run_DFI3R_r4/wrfinput_initialized_d01 3db107eb70be5e73aa12e98c7e723141
+MD5 run_DFI3R_r4/wrfout_d01_2026-10-12_00:00:00 c66defe35813333f1b7d573066ce607e
+MD5 run_DFI3R_r4/wrfrst_d01_2026-10-12_00:30:00 e63911850835d58f7079bf355c5417df
+MD5 run_DFI3R_r4/wrfrst_d01_2026-10-12_01:00:00 99e7c5c3c0bb3930e732e70ca97609d7
+MD5 run_DFI3_r4/wrfinput_initialized_d01 3db107eb70be5e73aa12e98c7e723141
+MD5 run_DFI3_r4/wrfout_d01_2026-10-12_00:00:00 d7df5d88b1d7ec145deb3b70c5757cf0

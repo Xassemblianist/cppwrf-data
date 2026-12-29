@@ -1,0 +1,6 @@
+MD5 base_CR3R4/wrfbdy_d01 a4789664264dadc0ae50884b5f311a02
+MD5 base_CR3R4/wrfinput_d01 01fe78668878ca87ddda685fd189345a
+MD5 base_SN4/wrfbdy_d01 054911116d7d19fde94ec2c06abae14a
+MD5 base_SN4/wrffdda_d01 4f3649a635e98749a7dfcc1bafa5612a
+MD5 base_SN4/wrfinput_d01 8b454e343ecd2e72bc15f67436b28c59
+MD5 run_SN4CL_r4/wrfout_d01_2026-10-12_00:00:00 d2dcf9db642c5be31681bc365a2a76b1

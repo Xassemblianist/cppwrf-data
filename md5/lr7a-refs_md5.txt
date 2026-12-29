@@ -1,0 +1,4 @@
+MD5 base_LR7_r4/wrfbdy_d01 5bbf48067404099793dc3159d55e7668
+MD5 base_LR7_r4/wrfinput_d01 47d344bc79f46bb9bfd07e7c83a2f1f9
+MD5 base_LR7_r8/wrfbdy_d01 74fafd7378d8a3926c698c8f36d1dd2f
+MD5 base_LR7_r8/wrfinput_d01 194f3d161b831ba06eb1f064f6503880
