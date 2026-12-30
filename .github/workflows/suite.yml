@@ -172,8 +172,12 @@ jobs:
         env: {CASES: "${{ matrix.cases }}", TARS: "${{ matrix.tars }}", KIND: "${{ matrix.kind }}", DATA_TAG: "${{ inputs.data_tag }}",
               MEM: "${{ matrix.kind == 'diff' && '--memory=13g --memory-swap=14g' || '' }}"}
         run: |
+          # with the check of the reference data around it (CPPWRF's tools/ci/guard_refs.sh): a test that writes into them
+          # fails the job. A source from before it has a circleci_gen.py that does not name it (or none); any other
+          # without the script fails here. $J is a command with its arguments: not quoted
+          J=/w/ci/ci/job.sh; ! grep -qs guard_refs src/tools/ci/circleci_gen.py || J="/w/src/tools/ci/guard_refs.sh --job $J"
           docker run --rm $MEM -v "$GITHUB_WORKSPACE:/w" -e DATA_REPO -e DATA_TAG "${{ needs.prep.outputs.image }}" \
-            bash /w/ci/ci/job.sh "$KIND" "${CASES:--}" "$TARS"
+            bash $J "$KIND" "${CASES:--}" "$TARS"
       - name: logs
         if: always()
         run: |

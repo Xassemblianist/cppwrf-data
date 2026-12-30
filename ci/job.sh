@@ -72,6 +72,14 @@ case $KIND in
     # the container's memory as the job goes (mem.log, mem_peaks.txt: the largest processes; a job stopped for memory
     # keeps them); the workflow caps the diff container's memory, so a test over the cap fails alone, with logs
     python3 -I /w/ci/ci/memwatch.py $O/mem.log $O/mem_peaks.txt 15 &
+    # tars that the unit list alone reads (CPPWRF's ctest_data.txt, "# unit list only: TAR"): a part K/N fetches them
+    # once it knows that it runs that list
+    held=
+    case $CASES in */*)
+      for t in $(sed -n 's/^# unit list only: //p' $W/src/tests/verify/ctest_data.txt 2> /dev/null); do
+        case ,$TARS, in *,$t,*) held=$held${held:+,}$t; TARS=$(tr , '\n' <<< "$TARS" | grep -vxF -- "$t" | paste -sd,) ;; esac
+      done ;;
+    esac
     data; env_runs  # CPPWRF_WRF_REF: ctests such as restart_alarm read WRF's ideal sounding
     if [ "$CASES" = sp ]; then  # the ctest tests of a CPU FP32 build (plan.py's ctest-sp; no WRF build trees)
       cd $W/src
@@ -93,7 +101,6 @@ case $KIND in
         else echo "DATA_FAILED wrf-build wrf-4.8.0-$fl-$key.tar.zst" >> $O/setup.out; fi
       done ;;
     esac
-    cd $W/src
     export CCACHE_DIR=/w/.ccache CCACHE_MAXSIZE=2G CMAKE_CXX_COMPILER_LAUNCHER=ccache
     if [ -n "$CASES" ]; then  # CASES "K/N": part K of N of the differential tests (ci/diff_split.py); the part with the
       # least recorded time runs the other ctest tests too. The test names: ctest -N of the diff build's configuration
@@ -103,6 +110,7 @@ case $KIND in
       names() { (cd $W/build_diff && ctest -N "$@") | sed -n 's/^ *Test *#[0-9]*: *//p'; }
       mine=$(names -L diff | python3 /w/ci/ci/diff_split.py "${CASES%/*}" "${CASES#*/}" /w/ci/ci/diff_times.txt 2>> $O/diff_part.log)
       sel=$(grep -v '^#' <<< "$mine")
+      if [ -n "$held" ] && grep -qx '#ctest' <<< "$mine"; then TARS=$held data; fi
       grep -qx '#ctest' <<< "$mine" && sel="$sel"$'\n'"$(names -LE diff)"
       DIFF_TESTS=$(python3 -c 'import re, sys; print("^(" + "|".join(re.escape(x) for x in sys.stdin.read().split()) + ")$")' <<< "$sel")
       [ -n "$sel" ] || echo "DIFF_PART_FAILED $CASES: no tests (diff_part.log)" >> $O/setup.out
@@ -111,6 +119,7 @@ case $KIND in
       # differential tests and run_diff_tests.sh's other ctest tests
       { names -L diff; names -LE diff | grep -vxE 'wrf_files_vs_wrf|wrf2cppwrf_translator'; } | sort -u > $O/diff_expected.txt
     fi
+    cd $W/src
     OMP_NUM_THREADS=4 bash tools/gcp/run_diff_tests.sh $W/src $W/build_diff $W/data $O > $O/diff_setup.out 2>&1
     cat $O/diff_setup.out >> $O/setup.out
     touch $O/memwatch.stop; wait
