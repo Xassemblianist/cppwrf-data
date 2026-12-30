@@ -175,3 +175,4 @@ restart_slab1_fp64 32
 restart_t1_fp64 26
 straka_wrf 17
 wdamp_w1_fp64 19
+real_n3_r8_fp64_cpu_24h 12341
