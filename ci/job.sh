@@ -43,8 +43,15 @@ build_sp() {  # the CPU FP32 binary (the cpu_sp cases), same flags, CPPWRF_DOUBL
 }
 data() {  # the tars of this job
   [ -n "$TARS" ] || return 0
-  LOG=$O/data.txt SETUP=$O/setup.out PARTS=/w/parts bash /w/ci/ci/fetch_data.sh $W/data "$TARS"
+  local st=0
+  LOG=$O/data.txt SETUP=$O/setup.out PARTS=/w/parts bash /w/ci/ci/fetch_data.sh $W/data "$TARS" || st=$?
   df -h /w | awk 'NR == 2 {print "disk after data", $2, "used", $3, "free", $4}' >> $O/versions.txt
+  [ "$st" = 0 ] || stop "the reference data are not complete"
+}
+stop() {  # no test on a part of the data: its result would say nothing
+  echo "STOPPED $KIND ${CASES:-all}: $1; no test was run" | tee -a $O/setup.out
+  touch $O/memwatch.stop
+  exit 1
 }
 env_runs() { export CPPWRF_WRF_RUNS=$W/data/wrf_runs CPPWRF_WRF_REF=$W/data/wrf_ref CPPWRF_SCRATCH=/w/scratch; mkdir -p /w/scratch; }
 T=$(nproc)
@@ -98,7 +105,7 @@ case $KIND in
             cp -a $W/data/wrf_build/$fl/. /w/wrfb/WRF-4.8.0-$fl/ && rm -rf $W/data/wrf_build/$fl
           fi
           ln -sfn /w/wrfb/WRF-4.8.0-$fl $W/data/wrf_build/$fl
-        else echo "DATA_FAILED wrf-build wrf-4.8.0-$fl-$key.tar.zst" >> $O/setup.out; fi
+        else echo "DATA_FAILED wrf-build wrf-4.8.0-$fl-$key.tar.zst" | tee -a $O/setup.out; stop "WRF's build trees are not complete"; fi
       done ;;
     esac
     export CCACHE_DIR=/w/.ccache CCACHE_MAXSIZE=2G CMAKE_CXX_COMPILER_LAUNCHER=ccache

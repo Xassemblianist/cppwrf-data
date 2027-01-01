@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # fetch_data.sh DEST TAR,TAR,... : the data tars from the release assets (parts of at most 2 GiB, SHA256SUMS), each
-# part checked, unpacked into DEST in the given order (a later tar replaces an earlier one's files). The next tar's
-# parts download while one is unpacked. Lines "TAR name bytes download_s unpack_s" go to $LOG (default data.txt),
-# failures as "DATA_FAILED ..." to setup.out. A release whose SHA256SUMS lists LAYOUT (data-v2) is in the packs layout:
+# part checked, unpacked into DEST in the given order (a later tar replaces an earlier one's files). A tar's parts
+# download while it is unpacked, a few at a time, each deleted once read. Lines "TAR name bytes 0 seconds" go to $LOG
+# (default data.txt). The first failure ends the script with 1, "DATA_FAILED ..." on stdout and in setup.out.
+# A release whose SHA256SUMS lists LAYOUT (data-v2) is in the packs layout:
 # the names are packs (TARS of plan.py --layout packs), fetched several at once (below).
 # The tars of a release that is not in the packs layout may also be in the releases of DATA_EXTRA_TAGS (a GitHub
 # release holds at most 1000 assets: data-v1 is full, later tars go to the next tar release): each asset comes from
@@ -65,30 +66,42 @@ if grep -qE '  LAYOUT$' "$P/SHA256SUMS"; then
   echo "PACKS $(tr , '\n' <<< "$LIST" | grep -c .) $((SECONDS - t0))" >> "$LOG"
   exit $((st != 0))
 fi
-download() {  # download TAR: its parts, 4 at a time, checked; TAR.ok or TAR.failed
-  local t=$1 t0=$SECONDS
-  grep -E "  ${t//./\\.}\.part[0-9]+$" "$P/SHA256SUMS" > "$P/$t.sums"
-  [ -s "$P/$t.sums" ] || { touch "$P/$t.failed"; return; }
-  awk '{print $2}' "$P/$t.sums" | xargs -P 4 -I{} bash -c 'get "$1"' _ {} &&
-    (cd "$P" && sha256sum -c --quiet "$t.sums") && echo $((SECONDS - t0)) > "$P/$t.ok" || touch "$P/$t.failed"
+part() {  # part PART: one part, downloaded and checked: PART.ok or PART.failed
+  if get "$1" && (cd "$P" && grep -E "  ${1//./\\.}$" SHA256SUMS | sha256sum -c --quiet - >&2); then touch "$P/$1.ok"
+  else touch "$P/$1.failed"; fi
 }
+feed() {  # feed PART...: the parts on stdout in their order, at most $FETCH_AHEAD (default 4) of them on the disk, each
+  # deleted once it is read: unpacking a tar takes its files' room and these parts', not the whole tar's a second time
+  local a=("$@") n=$# i j=0
+  for ((i = 0; i < n; i++)); do
+    while [ "$j" -lt "$n" ] && [ "$j" -lt $((i + ${FETCH_AHEAD:-4})) ]; do part "${a[$j]}" > /dev/null & j=$((j + 1)); done
+    while [ ! -e "$P/${a[$i]}.ok" ]; do
+      [ ! -e "$P/${a[$i]}.failed" ] || { wait; echo "${a[$i]}: download or sha256" > "$P/why"; return 1; }
+      sleep 0.2
+    done
+    stat -c %s "$P/${a[$i]}" >> "$P/sizes"
+    cat "$P/${a[$i]}" || { wait; return 1; }
+    rm -f "$P/${a[$i]}" "$P/${a[$i]}.ok"
+  done
+}
+failed() {  # failed WHAT: the job has no use for a part of its data: stop here. The line goes to the job's log too, and
+  # to $SETUP on a full disk as well (room kept since the start)
+  rm -f "$P/reserve"
+  echo "DATA_FAILED $1; free: $(df -h "$DEST" | awk 'NR == 2 {print $4}')" | tee -a "$SETUP"
+  rm -f "$P"/*.part*
+  exit 1
+}
+head -c 1048576 /dev/zero > "$P/reserve"
 IFS=, read -ra TARS <<< "$LIST"
-bad=0 n=${#TARS[@]}
-[ "$n" -gt 0 ] && download "${TARS[0]}" &
-for ((i = 0; i < n; i++)); do
-  t=${TARS[$i]}
-  wait  # this tar's download
-  [ $((i + 1)) -lt "$n" ] && download "${TARS[$((i + 1))]}" &
-  if [ -e "$P/$t.ok" ]; then
-    t0=$SECONDS
-    # shellcheck disable=SC2046
-    if cat $(awk '{print "'"$P"'/" $2}' "$P/$t.sums") | tar xf - -C "$DEST"; then
-      echo "TAR $t $(awk '{print $2}' "$P/$t.sums" | (cd "$P" && xargs stat -c %s) | awk '{s += $1} END {print s}') $(cat "$P/$t.ok") $((SECONDS - t0))" >> "$LOG"
-    else echo "DATA_FAILED $t (unpack)" >> "$SETUP"; bad=1; fi
-    (cd "$P" && awk '{print $2}' "$t.sums" | xargs rm -f)
-  else echo "DATA_FAILED $t (download or sha256)" >> "$SETUP"; bad=1; fi
+for t in "${TARS[@]}"; do
+  t0=$SECONDS; : > "$P/sizes"
+  mapfile -t parts < <(awk '{print $2}' "$P/SHA256SUMS" | grep -E "^${t//./\\.}\.part[0-9]+$" | sort)
+  [ "${#parts[@]}" -gt 0 ] || failed "$t (not in SHA256SUMS)"
+  feed "${parts[@]}" | tar xf - -C "$DEST"; st=("${PIPESTATUS[@]}")
+  [ "${st[*]}" = "0 0" ] || failed "$t ($(cat "$P/why" 2> /dev/null || echo "unpack, tar's message is above"))"
+  # the download runs while tar unpacks: its seconds are in the last column
+  echo "TAR $t $(awk '{s += $1} END {printf "%.0f", s}' "$P/sizes") 0 $((SECONDS - t0))" >> "$LOG" || failed "$t (log)"
 done
-wait
 # TAR.links (small tars of relative links, listed in SHA256SUMS): links that the re-pack had to leave out (they
 # pointed into the reference machine's home), unpacked after every tar of the list, as the original tar's links were
 # the last word on Colab (v05_files_data.tar came last there)
@@ -96,6 +109,6 @@ for t in "${TARS[@]}"; do
   grep -qE "  ${t//./\\.}\.links$" "$P/SHA256SUMS" || continue
   if get "$t.links" && (cd "$P" && grep -E "  ${t//./\\.}\.links$" SHA256SUMS | sha256sum -c --quiet -) &&
      tar xf "$P/$t.links" -C "$DEST"; then echo "LINKS $t.links" >> "$LOG"; rm -f "$P/$t.links"
-  else echo "DATA_FAILED $t.links" >> "$SETUP"; bad=1; fi
+  else failed "$t.links"; fi
 done
-exit $bad
+rm -f "$P/reserve"
